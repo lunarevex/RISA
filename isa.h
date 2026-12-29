@@ -1,0 +1,39 @@
+#ifndef ISA_H
+#define ISA_H
+
+#define MEMSIZE         4096
+#define WORDMASK        0xFFF
+
+/*
+RAM BUDGET
+Kernel:             0x000-0x3FF
+Program/s + Stack:  0x400-0xEFF
+ROM:                0xF00-0xFEF
+MMIO:               0xFF0-0xFFF
+*/
+
+#define KERNEL          0x000
+#define PROGRAM         0x400
+#define BOOTROM         0xF00
+#define MMIO_TTY        0xFF0
+#define MMIO_KEY        0xFF1
+#define PIXEL_POS       0xFF2
+#define PIXEL_COL       0xFF3
+
+typedef enum {
+    OPCORE = 0x0,   STORE = 0x1,    JUMP = 0x2, CALL = 0x3,
+    BEQ = 0x4,      BNE = 0x5,      BLT = 0x6,  BGT = 0x7,
+    OPALU = 0x8,    ADDC = 0x9,     ANDC = 0xA, OROC = 0xB,
+    LOHI = 0xC,     LOAD = 0xD
+} OPCODES;
+
+typedef enum {
+    HALT = 0x0, RETURN = 0x1, PUSH = 0x2
+} COREOP;
+
+typedef enum {
+    ADDN = 0x0, SUBN = 0x1, ANDN = 0x2, ORON = 0x3,
+    XORN = 0x4, SHIL = 0x5, SHIR = 0x6, POPO = 0x7,
+} ALUOP;
+
+#endif

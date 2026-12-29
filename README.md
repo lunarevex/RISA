@@ -1,99 +1,206 @@
-# **RISA (R Instruction Set Architecture)**
-R Instruction Set Architecture - The rules I made for the processor, it features:
-- A strict 12-bit implementation
-- 256 x 12-bit ROM for instructions
-- 4 12-bit registers you can write into (R0, R1, R2, R3), as well as basic operations, loops, comparators, and other stuff
-- It doesn't include multiplication, integer division, modulo, exponents, etc. but the primitive operators can do it
-- It can do bitwise operations
-- It can print (so you can see the result) and do ASCII stuff
-- Using the --unlimited flag means it's inaccurate to the actual CPU
-- Loops can make it do sequential stuff (e.g. Fibonacci sequence)
+# RISA | Version 2
+**A 12-bit custom stack that contains the RGMS-2000v2 CPU along with a custom ISA, a hex output compiler (RISACOM), a virtual CPU runner (RISARUN), and a custom programming language (R) alongside its own custom BIOS, kernel, and a basic shell program.**
 
-> This repo includes not just the instruction set, but also the .circ of the RGMS 1000 CPU for Logisim, RIAS (the assembler-simulator for the RGMS 1000), and the R assembly-like language.
+![CPU1](./Screenshots/CPU1.png)
+> ^ One area of the CPU!
 
-### **RGMS 1000**
+## TABLE OF CONTENTS
+- [What is it?](#risa--what-is-it)
+- [Instruction Set Architecture](#risa--instruction-set-architecture)
+  - [ISA](#--isa)
+  - [OPCODE List](#--opcode-list)
+- [Memory Map](#risa--memory-map)
+- [Requirements + How to Use](#risa--requirements--how-to-use)
+- [R Programming Language](#r-programming-language)
+  - [Rules](#rules)
+  - [Documentation](#documentation)
+- [Screenshots](#screenshots)
+  - [CPU](#cpu-logisim)
+  - [ROS](#r-operating-system)
+  - [R](#r-programming-language-1)
 
-![The RGMS 1000](Screenshots/CPU.png)
-> ^ The RGMS 1000 CPU
+## RISA | What is it?
+This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains it's own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFF4 onwards is unused), alongside a 4096-word address space (unified memory).
 
-It is a CPU I made in Logisim to learn how a basic processor is made (for my 113 class). 
+## RISA | Instruction Set Architecture
+- Reset: R0-R3 is 000, PC = F00 (ROM-exclusive address), SP = F00, and NOT HALT.
+- All offsets (6-bit for branches and 8-bit for JUMP and CALL) are signed from the next instruction
+- 6-bit immediates are signed only for ADD (unsigned for AND, OR, and LOAD HIGH)
+- GRET and LESS uses Rd as signed.
+- In the actual CPU, each instruction takes 4 clock cycles.
+- Bitshift instructions (SHIL, SHIR) both replace the new values with zero.
 
-### **RIAS (RIsa Assembler-Simulator)**
-Includes the assembler (converts any .r file into an output.hex that can be ran directly on the Logisim CPU) and a runner (directly run any .r file without having to pass it onto the CPU)
+### - **ISA:**
+| Bit | Purpose |
+| :---: | :---: |
+| 11, 10, 9, 8  | OPERATION CODE
+| 7, 6   | REGISTER DESTINATION
+| 5, 4   | REGISTER SOURCE
+| 3, 2, 1, 0   | SUB-OPERATION
 
-### **The R Programming Language**
-A assembly-like language I made for the CPU. It is accurate by default but can be a lot more powerful (--unlimited).
+> (6-bit immediate uses Bit 5-0, 8-bit offset uses Bit 7-0)
 
-> Check the dedicated documentation below for more details.
+### - **OPCODE List:**
+> NOTE: For the code side, check out the Documentation as it has extra convenient commands.
 
-### How To Run (Powershell/Terminal)
-[WINDOWS]
-- Step 1: Compile using gcc
-```bash
-  gcc rias.c -o rias.exe
-```
-- Step 2: Type rias.exe
-> Use 'rias.exe --unlimited' to remove the 256 x 12-bit limit, or 'rias.exe {path-to-.r-file}.r' for other .r files.
+| OPCODE (11-8) | Purpose | Extra |
+| :---: | :---: | :---: |
+| 0 | CORE/SYSTEM OPERATIONS | [SUBOP: 0 - HALT, 1 - RETURN (POP into PC), 2 - PUSH (SP = SP - 1 and memory[SP] = Rs)]
+| 1 | STORE | memory[Rs] = Rd
+| 2 | JUMP | Jumps into a specific 8-bit offset
+| 3 | CALL | SP = SP -1 and memory[SP] = next instruction address then PC = PC + offset
+| 4 | YEQL | Branch if Rd = 0
+| 5 | NEQL | Branch if Rd != 0
+| 6 | LESS | Branch if Rd < 0
+| 7 | GRET | Branch if Rd > 0
+| 8 | ARITHMETIC OPERATIONS | [SUBOP: 0 - ADD, 1 - SUBTRACT, 2 - AND, 3 - OR, 4 - XOR, 5 - SHL, 6 - SHR, 7 - POP (Rd = memory[SP] then SP = SP + 1)]
+| 9 | ADDC | ADD Immediate
+| A | ANDC | AND Immediate
+| B | OROC | OR immediate
+| C | LOHI | Load High Value (using 6-bit immediate, use OR for lower value)
+| D | LOAD | Rd = memory[Rs]
+| E-F | Unused
 
-[MACOS/LINUX]
-- Step 1: Compile using gcc
-```bash
-  gcc rias.c -o rias
-```
-- Step 2 (Linux/Mac): Give execution permission to rias (terminal must be in the folder of rias)
-```bash
-  chmod +x ./rias 
-```
-- Step 3: Run any .r file (defaults to program.r in the same location as rias)
-```bash
-  ./rias
-```
-> Use './rias --unlimited' to remove the 256 x 12-bit limit, and './rias {path-to-.r-file}.r' for other .r files.
 
-# R - DOCUMENTATION
-// R uses double-slash (//) for comments, similar to C.
-> SETC Rx INTO C. // Assign Register into a value  
-> COPY Rx FROM Ry. // Copy/move R1  into R0  
-> CLER Rx. // Clear Rx  
-> NEGT Rx. // Rx != R3  
-> PRNT Rx. // Print Register  
-> HALT. // Makes your code accurate to the CPU  
 
-// N means Register operation, C means constant operation
-> ADDN Rx Ry.
-> ADDC Rx C.  
-> SUBN Rx Ry.  
-> SUBC Rx C.  
-> ANDN Rx Ry.  
-> ANDC Rx C.  
-> ORON Rx Ry.  
-> OROC Rx C.  
+## RISA | Memory Map
+> NOTE: This is simply the general map, look into the specific .r code (or check out isa.h) for specific mapping of that range.
 
-> DOIF GRET Rx. ... ENDN.  
-> DOIF LESS Rx. ... ENDN.  
-> DOIF YEQL Rx. ... ENDN.  
-> DOIF NEQL Rx. ... ENDN.  
+| Memory Address Range | Amount | Purpose |
+| :---: | :---: | :---:|
+| 0x000-0x3FF | 1024  | Kernel RAM |
+| 0x400-0x7FF | 1024 | Shell (Program 1)* |
+| 0x800-0x9FF | 512 | Program 2* |
+| 0xA00-0xBFF | 512 | Program 3* |
+| 0xC00-0xDFF | 512 | Program 4* |
+| 0xE00-0xEFF | 256 | Stack (Not Enforced)*|
+| 0xF00-0xFEF | 240 | ROM |
+| 0xFF0 | 1 | MMIO (TTY) |
+| 0xFF1 | 1 | MMIO (Keyboard) |
+| 0xFF2 | 1 | MMIO (Pixel Position)** |
+| 0xFF3 | 1 | MMIO (Pixel Color)** |
+| 0xFF4-0xFFF | 12 | Unused |
 
-> LOOP. ... ENZO [Rx]. // ENd Zer0  
-> LOOP. ... ENNZ [Rx]. // ENd Not Zero  
-> LOOP. ... ENNG [Rx]. // ENd Not Greater  
-> LOOP. ... ENNL [Rx]. // ENd Not Lesser
+> *These are not strictly enforced, so be careful that your stack doesn't overlap with any programs (including the shell).
 
-### Design Notes
-> CONST6 is limited to 6 bits (up to 63), that's why you can only use SETC for a value up to 63 (otherwise the program stalls), though the registers are still 12 bits. Yes, it is intended behavior to first SETC up to 63, then ADDC to that register to get higher values up until the 12 bit limit.
+> **I've made this work but it is currently unused in the ROS files.
 
-> Negation uses R3 as 0 (since negation is just 0 - Rx), that's why you can't use NEGT on R3.
+## RISA | Requirements + How to Use
+> Requirements: gcc (or any C compiler), Logisim-evo (optional, only for the .circ and to test the output.hex)
 
-> Without --unlimited, loops and jumps only work up to the first 64 instructions for hardware accuracy.
- 
-> RIAS ignores any other .r files (running './rias Examples/gcd.r Examples/foo.r' ignores foo.r)
+> Build Risarun: gcc risarun.c rasm.c -o risarun
 
-### Screenshots
+> Build Risacom: gcc risacom.c rasm.c -o risacom
 
-> Result of Examples/gcd.r
-  
-![Screenshots/gcd.png](Screenshots/gcd.png)
+> Make a .hex output (make sure the directory is the same as risarun's location): ./risacom [.r file location]
 
-> What a code in R looks like
-  
-![Screenshots/code.png](Screenshots/code.png)
+> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r
+
+> NOTE: ROS supports up to 3 more programs (.r files), to run them, just add more .r files after shell.r. Though do note that these only have a budget of 512 addresses each compared to shell.r having 1024.
+
+# R Programming Language
+## Rules
+1. // are for comments.
+2. Each statement must end in a period (.). Line breaks are allowed. Using , (e.g. ADDC R1, 1) is also fine.
+3. Instructions and registers must be in uppercase.
+4. Numbers can be decimal or hex (0xFF0). The word TO or INTO are optional (usually used for SETC and COPY).
+5. PRNT and NEGT temporarily use a separate register and a stack.
+6. When using TEXT, \n means newline.
+
+## Documentation
+### Language-specific (convenience/QoL):
+| Command | Description |
+|:---:|:---:|
+SETC Rd immediate. | 	[Sets a register into any 12-bit number or a label's address]
+COPY Rd Rs. |		[Copies Rs into Rd / Rd = Rs]
+CLER Rd. |		[Clears Rd into 0]
+
+### Language-specific (Arithmetic):
+| Command | Description |
+|:---:|:---:|
+SUBC Rd immediate. |	[Rd = Rd - immediate (a value between -31 to +32]
+NEGT Rd. |		[Rd = -Rd]
+
+### Language-specific (Visuals):
+| Command | Description |
+|:---:|:---:|
+PRNT Rd. |		[Prints Rd as a character]
+MARK name. |	[Names a label, not an instruction]
+TEXT "[text]" | [Creates a text/string]
+
+### Language-specific (If statement and conditional loops):
+
+| Command | Description |
+|:---:|:---:|
+DOIF condition Rd. ... ENDN. |   	[Runs if true. condition = YEQL, NEQL, LESS, GRET]
+LOOP. ... ENZO Rd. |        	[Repeat while Rd == 0]
+LOOP. ... ENNZ Rd.  |      	[Repeat while Rd != 0]
+LOOP. ... ENNG Rd.   |     	[Repeat while Rd > 0]
+LOOP. ... ENNL Rd.    |    	[Repeat while Rd < 0]
+
+
+### Core/System Operations:
+| Command | Description |
+|:---:|:---:|
+HALT. |		[Halts the entire program]
+
+### Memory Control:
+| Command | Description |
+|:---:|:---:|
+STOR Rd Rs. |		[Stores into a memory address / memory[Rs] = Rd]
+LOAD Rd Rs. |		[Loads a memory address / Rd = memory[Rs]]
+JUMP destination. |	[Jumps into a specific 8-bit offset or a label]
+
+### Branch Control (compared to zero, jumps to specific 6-bit offset):
+| Command | Description |
+|:---:|:---:|
+GRET Rd offset. | Moves a 6-bit offset if Rd > 0
+LESS Rd offset. | Moves a 6-bit offset if Rd < 0
+YEQL Rd offset. | Moves a 6-bit offset if Rd = 0
+NEQL Rd offset. | Moves a 6-bit offset if Rd != 0
+
+### Arithmetic:
+| Command | Description |
+|:---:|:---:|
+ADDN Rd Rs. / ADDC Rd immediate. | 	[Add another register (N) or an immediate (C) to a register]
+SUBN Rd Rs. | 				[Subtract a register to another register]
+ANDN Rd Rs. / ANDC Rd immediate. | 	[AND another register (N) or an immediate (C) to a register]
+ORON Rd Rs. / OROC Rd immediate. | 	[OR another register (ON) or an immediate (OC) to a register]
+XORN Rd Rs. | 				[XOR a register to another register]
+SHIL Rd Rs. | 				[Shifts Rs to the left by 1 and puts the resulting value to Rd]
+SHIR Rd Rs.  |				[Shifts Rs to the right by 1 and puts the resulting value to Rd]
+LOHI Rd immediate. |			[Puts a 6-bit value into the upper bits of a 12-bit value (due to a limitation with immediates)]
+
+### Subroutines:
+| Command | Description |
+|:---:|:---:|
+CALL destination. | 	[Saves the return address, then moves to destination]
+RETN. | 			[Returns from a call stack address]
+
+### Stack Control:
+| Command | Description |
+|:---:|:---:|
+PUSH Rs. |	[Lowers the stack (SP - 1) / SP = SP - 1 then memory[SP] = Rs]
+POPO Rd. | 	[Increases the stack (SP + 1) / Rd = memory[SP] then SP = SP + 1]
+
+# Screenshots
+## CPU (Logisim)
+![CPU1](./Screenshots/CPU1.png)
+> ^ The PC, SP, Step Register, RAM, and ROM.
+
+![CPU2](./Screenshots/CPU2.png)
+> ^ The Operations (OPCODE)
+
+![CPU3](./Screenshots/CPU3.png)
+> ^ R0-R3, RAM and ROM registers (divides the bits into instructions)
+
+![CPU4](./Screenshots/CPU4.png)
+>^ TTY, Keyboard, and 32x32 8-color Display
+
+## R Operating System
+![ROS](./Screenshots/ROS.png)
+>^ This is what the kernel looks like!
+
+## R Programming Language
+![BIOS](./Screenshots/BIOS.png)
+>^ This is the code behind the BIOS, made entirely in the R programming language!
