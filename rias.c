@@ -16,6 +16,7 @@ RIAS uses C as it's base language, intended to be simple to read but fast to com
 
 // Instructions, --unlimited, and amount of instructions
 uint32_t instructions[65536] = {0};
+int limit = 4096;
 int instr_count = 0;
 int accuracy = 1;
 
@@ -37,7 +38,7 @@ int reg_num(const char *s) {
 }
 
 void emit(int we, int ig, int op, int ds, int cn) {
-    if (accuracy && instr_count >= 256) {
+    if (accuracy && instr_count >= limit) {
         printf("Error: No --unlimited flag, exceeded 256-bit ROM limit.\n");
         exit(1);
     }
@@ -58,7 +59,7 @@ on converting the CPU instructions into code rather than spend billion years set
 Though compile() and the arithmetic functions were made by me (since it wasn't difficult to do).
 */
 int parser(const char *filename) {
-    char sentence[256];
+    char sentence[limit];
     int position = 0;
     int loop_stack[32];
     int loop_top = -1;
@@ -213,6 +214,10 @@ int parser(const char *filename) {
                 int halt_addr = instr_count;
                 emit(0, 1, 2, 0, halt_addr);
                 emit(0, 1, 3, 0, halt_addr);
+            }
+
+            else {
+                
             }
 
             position = 0;
