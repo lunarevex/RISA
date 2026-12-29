@@ -11,12 +11,13 @@ SETC R1 hello. CALL print.
 MARK cmdline.
     SETC R1 arrow. CALL print.
 MARK read.
-    SETC R1 0xFF0.  LOAD R0 R1.                    // wait for a key
-    SETC R2 10.   SUBN R2 R0.  YEQL R2 read.       // ignore Enter
-    SETC R2 104.  SUBN R2 R0.  YEQL R2 help.       // 'h'
-    SETC R2 113.  SUBN R2 R0.  YEQL R2 quit.       // 'q'
-    SETC R2 114.  SUBN R2 R0.  YEQL R2 reboot.     // 'r'
-    SETC R2 49.   SUBN R2 R0.  YEQL R2 program1.   // '1'
+    SETC R1 0xFF1.  LOAD R0 R1.  ANDC R0 1. YEQL R0 read.         // keep asking for a key
+    SETC R1 0xFF0.  LOAD R0 R1.                                   // wait for a key
+    SETC R2 10.     SUBN R2 R0.  YEQL R2 read.                    // ignore Enter
+    SETC R2 104.    SUBN R2 R0.  YEQL R2 help.                    // 'h'
+    SETC R2 113.    SUBN R2 R0.  YEQL R2 quit.                    // 'q'
+    SETC R2 114.    SUBN R2 R0.  YEQL R2 reboot.                  // 'r'
+    SETC R2 49.     SUBN R2 R0.  YEQL R2 program1.                // '1'
 
     SETC R1 unknown. CALL print.
     JUMP cmdline.

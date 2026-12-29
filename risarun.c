@@ -156,9 +156,12 @@ int main(int argc, char *argv[]){
         case LOAD:
             uint16_t load_address = regs[rs];
             if (load_address == MMIO_KEY) {
+                regs[rd] = 3;
+                /*
                 int c = getchar();
                 if (c == EOF) halted = true;
                 regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
+                */
             }
             else if (load_address == MMIO_TTY) {
                 if (screen_used) { printf("\n"); draw(); screen_used = false; }

@@ -103,7 +103,7 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 1. // are for comments.
 2. Each statement must end in a period (.). Line breaks are allowed. Using , (e.g. ADDC R1, 1) is also fine.
 3. Instructions and registers must be in uppercase.
-4. Numbers can be decimal or hex (0xFF0). The word TO or INTO are optional (usually used for SETC and COPY).
+4. Numbers can be decimal or hex (0xFF0). The word TO is optional (usually used for SETC and COPY).
 5. PRNT and NEGT temporarily use a separate register and a stack.
 6. When using TEXT, \n means newline.
 

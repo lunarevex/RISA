@@ -8,7 +8,7 @@ MARK post.
     SUBC R3 1.
     ENNZ R3.
     SETC R1 post_text. CALL print.
-    CALL kernel_handoff.
+    JUMP kernel_handoff.
 
 // Give it to the kernel
 MARK kernel_handoff.
