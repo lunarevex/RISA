@@ -1,5 +1,5 @@
 # RISA | Version 2
-**A 12-bit custom stack that contains the RGMS-2000v2 CPU along with a custom ISA, a hex output compiler (RISACOM), a virtual CPU runner (RISARUN), and a custom programming language (R) alongside its own custom BIOS, kernel, and a basic shell program.**
+**A 12-bit custom stack that contains the RGMS-2000v2 CPU along with a custom ISA, a hex output assembler (RISACOM), a virtual CPU runner (RISARUN), and a custom programming language (R) alongside its own custom BIOS, kernel, and a basic shell program.**
 
 ![CPU1](./Screenshots/CPU1.png)
 > ^ One area of the CPU!
@@ -9,6 +9,7 @@
 - [Instruction Set Architecture](#risa--instruction-set-architecture)
   - [ISA](#--isa)
   - [OPCODE List](#--opcode-list)
+- [Limitations](#risa--limitations)
 - [Memory Map](#risa--memory-map)
 - [Requirements + How to Use](#risa--requirements--how-to-use)
 - [R Programming Language](#r-programming-language)
@@ -20,7 +21,7 @@
   - [R](#r-programming-language-1)
 
 ## RISA | What is it?
-This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains it's own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFF4 onwards is unused), alongside a 4096-word address space (unified memory).
+This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains its own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFF8 onwards is unused), alongside a 4096-word address space (unified memory).
 
 ## RISA | Instruction Set Architecture
 - Reset: R0-R3 is 000, PC = F00 (ROM-exclusive address), SP = F00, and NOT HALT.
@@ -61,7 +62,13 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 | D | LOAD | Rd = memory[Rs]
 | E-F | Unused
 
-
+## RISA | Limitations
+> 1. RISARUN currently only works reliably on Linux (where I tested it) or anything similar that also uses POSIX timers and ANSI colors for the terminal. I have NOT tested it for Windows nor MacOS.
+> 2. Currently, risarun.c's code makes it so that 0xFF1 always reports that a key is waiting. 0xFF0 also pauses for input when read. This will be addressed in later updates.
+> 3. risacom.c only assembles for ROM right now (0xF00, 240 words). That also means multiple .r files isn't supported (yet)
+> 4. Currently, shell.r's echo immediately quits as soon as it sees q. It works on anything (no length limit) without any q in it.
+> 5. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
+> 6. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
 
 ## RISA | Memory Map
 > NOTE: This is simply the general map, look into the specific .r code (or check out isa.h) for specific mapping of that range.
@@ -75,15 +82,24 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 | 0xC00-0xDFF | 512 | Program 4* |
 | 0xE00-0xEFF | 256 | Stack (Not Enforced)*|
 | 0xF00-0xFEF | 240 | ROM |
-| 0xFF0 | 1 | MMIO (TTY) |
-| 0xFF1 | 1 | MMIO (Keyboard) |
-| 0xFF2 | 1 | MMIO (Pixel Position)** |
-| 0xFF3 | 1 | MMIO (Pixel Color)** |
-| 0xFF4-0xFFF | 12 | Unused |
+| 0xFF0-0xFFF | 16  | MMIO (check below) |
+
+| MMIO | Command | Description |
+| :---: | :---: | :---: |
+| 0xFF0 | TTY | Write prints to TTY / Read checks for key pressed 
+| 0xFF1 | Keyboard | Read for status (Bit 0 = waiting for a key / Bit 1 = 'Is it ready to print?')
+| 0xFF2 | Pixel Position** | (y*32 + x)
+| 0xFF3 | MMIO (Pixel Color)** | 0-7
+| 0xFF4 | MMIO (Fast Pixel Color)** | Pixel Color but it also moves to another position in a single MMIO
+| 0xFF5 | Clear Screen** | The value you give is the color it'll reset to
+| 0xFF6 | Random** | Reads a random 12-bit number
+| 0xFF7 | Time | Write to start / Read to check ticks left, 1 tick is 10ms
+| 0xFF8-0xFFF | Unused |
 
 > *These are not strictly enforced, so be careful that your stack doesn't overlap with any programs (including the shell).
 
 > **I've made this work but it is currently unused in the ROS files.
+
 
 ## RISA | Requirements + How to Use
 > Requirements: gcc (or any C compiler), Logisim-evo (optional, only for the .circ and to test the output.hex)
@@ -94,9 +110,9 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 
 > Make a .hex output (make sure the directory is the same as risarun's location): ./risacom [.r file location]
 
-> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r
+> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/program.r
 
-> NOTE: ROS supports up to 3 more programs (.r files), to run them, just add more .r files after shell.r. Though do note that these only have a budget of 512 addresses each compared to shell.r having 1024.
+> NOTE: ROS supports up to 2 more programs (.r files), to run them, just add more .r files after program.r. Though do note that these only have a budget of 512 addresses like program.r, compared to shell.r having 1024.
 
 # R Programming Language
 ## Rules
@@ -118,10 +134,10 @@ CLER Rd. |		[Clears Rd into 0]
 ### Language-specific (Arithmetic):
 | Command | Description |
 |:---:|:---:|
-SUBC Rd immediate. |	[Rd = Rd - immediate (a value between -31 to +32]
+SUBC Rd immediate. |	[Rd = Rd - immediate (a value between -31 to +32)]
 NEGT Rd. |		[Rd = -Rd]
 
-### Language-specific (Visuals):
+### Language-specific (Labels and Text):
 | Command | Description |
 |:---:|:---:|
 PRNT Rd. |		[Prints Rd as a character]
@@ -151,7 +167,7 @@ STOR Rd Rs. |		[Stores into a memory address / memory[Rs] = Rd]
 LOAD Rd Rs. |		[Loads a memory address / Rd = memory[Rs]]
 JUMP destination. |	[Jumps into a specific 8-bit offset or a label]
 
-### Branch Control (compared to zero, jumps to specific 6-bit offset):
+### Branch Control (compared to zero, jumps to specific 6-bit offset or a label):
 | Command | Description |
 |:---:|:---:|
 GRET Rd offset. | Moves a 6-bit offset if Rd > 0

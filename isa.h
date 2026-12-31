@@ -19,6 +19,10 @@ MMIO:               0xFF0-0xFFF
 #define MMIO_KEY        0xFF1
 #define PIXEL_POS       0xFF2
 #define PIXEL_COL       0xFF3
+#define PIXEL_FAS       0xFF4
+#define SCREEN_CLR      0xFF5
+#define MMIO_RAND       0xFF6
+#define MMIO_TIME       0xFF7
 
 typedef enum {
     OPCORE = 0x0,   STORE = 0x1,    JUMP = 0x2, CALL = 0x3,

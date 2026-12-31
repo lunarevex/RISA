@@ -17,7 +17,8 @@ MARK read.
     SETC R2 104.    SUBN R2 R0.  YEQL R2 help.                    // 'h'
     SETC R2 113.    SUBN R2 R0.  YEQL R2 quit.                    // 'q'
     SETC R2 114.    SUBN R2 R0.  YEQL R2 reboot.                  // 'r'
-    SETC R2 49.     SUBN R2 R0.  YEQL R2 program1.                // '1'
+    SETC R2 49.     SUBN R2 R0.  YEQL R2 shell.                   // '1'
+    SETC R2 50.     SUBN R2 R0.  YEQL R2 program1.                // '2'
 
     SETC R1 unknown. CALL print.
     JUMP cmdline.
@@ -25,6 +26,8 @@ MARK quit.
     SETC R1 goodbye. CALL print. HALT.
 MARK reboot.
     JUMP reboot_func.
+MARK shell.
+    JUMP shell_func.
 MARK program1.
     JUMP program1_func.
 MARK help.
@@ -40,8 +43,13 @@ MARK help_func.
     JUMP cmdline.
     
 
-MARK program1_func.
+MARK shell_func.
     SETC R0 0x400.
+    PUSH R0.
+    RETN.
+
+MARK program1_func.
+    SETC R0 0x800.
     PUSH R0.
     RETN.
 
@@ -65,4 +73,4 @@ MARK unknown. TEXT "Unknown command. Try again.\n".
 MARK echo_text. TEXT "Echo'd \n".
 
 MARK help_text.
-TEXT "COMMAND LIST: h - help | q - quit | r - reboot | 1 - shell\n".
+TEXT "COMMAND LIST: h - help | q - quit | r - reboot | 1 - shell | 2 - test program for a delay timer\n".

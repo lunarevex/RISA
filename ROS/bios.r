@@ -1,14 +1,21 @@
 MARK start_bios.
     SETC R1 hello_world. CALL print.
 
-MARK post.
+MARK pre.
     SETC R1 pre_text. CALL print.
-    SETC R3 4095.
-    LOOP.
-    SUBC R3 1.
-    ENNZ R3.
+
+// clear screen (redundant for now)
+// SETC R1 0xFF5.
+// SETC R0 0. STOR R0 R1.
+
+SETC R1 0xFF7.
+SETC R0 200. STOR R0 R1.     // 2 seconds
+MARK wait.
+    LOAD R0 R1.
+    NEQL R0 wait.
+
+MARK post.
     SETC R1 post_text. CALL print.
-    JUMP kernel_handoff.
 
 // Give it to the kernel
 MARK kernel_handoff.

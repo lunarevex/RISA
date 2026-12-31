@@ -30,7 +30,7 @@ MARK help.
 MARK echo.
     SETC R1 echo_arrow. CALL print.
 MARK echo_print.
-    SETC R1 0xFF1.  LOAD R0 R1.  ANDC R0 1. YEQL R0 cmdjump.
+    SETC R1 0xFF1.  LOAD R0 R1.  ANDC R0 1. YEQL R0 echo_print.
     SETC R1 0xFF0.  LOAD R0 R1.
     SETC R2 10.     SUBN R2 R0.  YEQL R2 cmdjump.
     SETC R2 113.    SUBN R2 R0.  YEQL R2 quit.

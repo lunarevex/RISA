@@ -12,8 +12,12 @@ Compared to RISACOM-1 that did everything, the job has now been divided between 
 ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
 */
 
+#define _POSIX_C_SOURCE 200809L // just in case someone compiles using -std=c11
 
 #include <stdbool.h>
+#include <time.h>
+#include <stdlib.h>
+#include <string.h>
 #include <stdio.h>
 #include "isa.h"
 #include "rasm.h"
@@ -25,6 +29,9 @@ uint16_t PC = BOOTROM, SP = BOOTROM;
 uint8_t screen[1024];
 int pixel_pos;
 bool screen_used = false;  
+
+struct timespec elapsed_time;
+long end_time = 0;
 
 bool halted = false;
 
@@ -49,6 +56,11 @@ void draw(void) {
         printf("\033[4%dm  ", screen[i]);
         if (i % 32 == 31) printf("\033[0m\n");
     }
+}
+
+long time_currenttick(void) {
+    clock_gettime(CLOCK_MONOTONIC, &elapsed_time);
+    return (elapsed_time.tv_sec * 100) + (elapsed_time.tv_nsec / 10000000);
 }
 
 int main(int argc, char *argv[]){
@@ -101,7 +113,9 @@ int main(int argc, char *argv[]){
             // remove later when switching away from terminal display
             else if (address == PIXEL_POS) { pixel_pos = value & 1023; }
             else if (address == PIXEL_COL) { screen[pixel_pos] = value & 7; screen_used = true; }
-
+            else if (address == PIXEL_FAS) { screen[pixel_pos] = value & 7; pixel_pos = (pixel_pos + 1) & 1023; screen_used = true; }
+            else if (address == SCREEN_CLR) { memset(screen, value & 7, sizeof(screen)); screen_used = true; }
+            else if (address == MMIO_TIME) {end_time = time_currenttick() + value; fflush(stdout); }
             else if (address < BOOTROM) { mem[address] = regs[rd]; }
             break;
         case JUMP:
@@ -158,6 +172,8 @@ int main(int argc, char *argv[]){
             if (load_address == MMIO_KEY) {
                 regs[rd] = 3;
                 /*
+                this was patchwork lol
+
                 int c = getchar();
                 if (c == EOF) halted = true;
                 regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
@@ -169,9 +185,13 @@ int main(int argc, char *argv[]){
                 int c = getchar();
                 if (c == EOF) halted = true;
                 regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
-            } else {
-                regs[rd] = mem[load_address];
             }
+            else if (load_address == MMIO_RAND) { regs[rd] = rand() & WORDMASK; }
+            else if (load_address == MMIO_TIME) { 
+                long remaining_time = end_time - time_currenttick();
+                regs[rd] = (remaining_time > 0) ? remaining_time : 0;
+            }
+            else { regs[rd] = mem[load_address]; }
             break;
 
         default:
