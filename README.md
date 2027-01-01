@@ -66,9 +66,8 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 > 1. RISARUN currently only works reliably on Linux (where I tested it) or anything similar that also uses POSIX timers and ANSI colors for the terminal. I have NOT tested it for Windows nor MacOS.
 > 2. Currently, risarun.c's code makes it so that 0xFF1 always reports that a key is waiting. 0xFF0 also pauses for input when read. This will be addressed in later updates.
 > 3. risacom.c only assembles for ROM right now (0xF00, 240 words). That also means multiple .r files isn't supported (yet)
-> 4. Currently, shell.r's echo immediately quits as soon as it sees q. It works on anything (no length limit) without any q in it.
-> 5. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
-> 6. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
+> 4. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
+> 5. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
 
 ## RISA | Memory Map
 > NOTE: This is simply the general map, look into the specific .r code (or check out isa.h) for specific mapping of that range.
@@ -88,11 +87,11 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 | :---: | :---: | :---: |
 | 0xFF0 | TTY | Write prints to TTY / Read checks for key pressed 
 | 0xFF1 | Keyboard | Read for status (Bit 0 = waiting for a key / Bit 1 = 'Is it ready to print?')
-| 0xFF2 | Pixel Position** | (y*32 + x)
-| 0xFF3 | MMIO (Pixel Color)** | 0-7
+| 0xFF2 | Pixel Position | (y*64 + x)
+| 0xFF3 | MMIO (Pixel Color) | Uses 3-bit RGB Color (4 - R, 2 - B, 1 - G)
 | 0xFF4 | MMIO (Fast Pixel Color)** | Pixel Color but it also moves to another position in a single MMIO
-| 0xFF5 | Clear Screen** | The value you give is the color it'll reset to
-| 0xFF6 | Random** | Reads a random 12-bit number
+| 0xFF5 | Clear Screen | The value you give is the color it'll reset to
+| 0xFF6 | Random | Reads a random 12-bit number
 | 0xFF7 | Time | Write to start / Read to check ticks left, 1 tick is 10ms
 | 0xFF8-0xFFF | Unused |
 
@@ -102,15 +101,34 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 
 
 ## RISA | Requirements + How to Use
-> Requirements: gcc (or any C compiler), Logisim-evo (optional, only for the .circ and to test the output.hex)
-
-> Build Risarun: gcc risarun.c rasm.c -o risarun
+### NEW VERSION - Uses TIGR, display works
+> Requirements:
+> - gcc (or any C compiler)
+> - Logisim-evo (optional, only for the .circ and to test the output.hex).
+> - TIGR-related stuff (these are the package names in Fedora): mesa-libGLU-devel mesa-libGL-devel libX11-devel
 
 > Build Risacom: gcc risacom.c rasm.c -o risacom
 
-> Make a .hex output (make sure the directory is the same as risarun's location): ./risacom [.r file location]
+> Make a .hex output (make sure the directory is the same as risacom's location): ./risacom [.r file location]
+---
+> Build Risarun (New Display Version): gcc -Wall rasm.c risarun.c tigr.c -o risarun -lGLU -lGL -lX11
 
-> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/program.r
+> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/program.r ROS/program2.r
+
+> NOTE: ROS supports 1 more additional program after program2.r within 512 word instructions. Though be careful as I have not strictly implemented a stack underflow guard.
+
+### OLD VERSION - Display doesn't work
+> Requirements:
+> - gcc (or any C compiler)
+> - Logisim-evo (optional, only for the .circ and to test the output.hex).
+
+> Build Risarun: gcc -Wall risarun_old.c rasm.c -o risarun_old
+
+> Build Risacom: gcc risacom.c rasm.c -o risacom
+
+> Make a .hex output (make sure the directory is the same as risacom's location): ./risacom [.r file location]
+
+> To run the old ROS: ./risarun_old ROS_202/bios.r ROS_202/kernel.r ROS_202/shell.r ROS_202/program.r
 
 > NOTE: ROS supports up to 2 more programs (.r files), to run them, just add more .r files after program.r. Though do note that these only have a budget of 512 addresses like program.r, compared to shell.r having 1024.
 
@@ -214,9 +232,9 @@ POPO Rd. | 	[Increases the stack (SP + 1) / Rd = memory[SP] then SP = SP + 1]
 >^ TTY, Keyboard, and 32x32 8-color Display
 
 ## R Operating System
-![ROS](./Screenshots/ROS.png)
+![ROS](./Screenshots/KERNEL.png)
 >^ This is what the kernel looks like!
 
 ## R Programming Language
-![BIOS](./Screenshots/BIOS.png)
->^ This is the code behind the BIOS, made entirely in the R programming language!
+![Example](./Screenshots/BIOS.png)
+>^ This is a program that prints something then waits 2 seconds before printing another, made entirely in the R programming language!

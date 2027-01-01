@@ -9,49 +9,83 @@ SETC R1 hello. CALL print.
 
 // Kernel Loop
 MARK cmdline.
-    SETC R1 arrow. CALL print.
+    SETC R3 0x300.
+    SETC R1 arrow.
+    CALL print.
+
 MARK read.
-    SETC R1 0xFF1.  LOAD R0 R1.  ANDC R0 1. YEQL R0 read.         // keep asking for a key
-    SETC R1 0xFF0.  LOAD R0 R1.                                   // wait for a key
-    SETC R2 10.     SUBN R2 R0.  YEQL R2 read.                    // ignore Enter
-    SETC R2 104.    SUBN R2 R0.  YEQL R2 help.                    // 'h'
-    SETC R2 113.    SUBN R2 R0.  YEQL R2 quit.                    // 'q'
-    SETC R2 114.    SUBN R2 R0.  YEQL R2 reboot.                  // 'r'
-    SETC R2 49.     SUBN R2 R0.  YEQL R2 shell.                   // '1'
-    SETC R2 50.     SUBN R2 R0.  YEQL R2 program1.                // '2'
+    SETC R1 0xFF1.  LOAD R0 R1.  ANDC R0 1. YEQL R0 read.            // keep asking for a key
+    SETC R1 0xFF0.  LOAD R0 R1.                                      // wait for a key
+    SETC R2 10.     SUBN R2 R0.  YEQL R2 check.                      // Enter
+    SETC R2 8.      SUBN R2 R0.  YEQL R2 backspace.                  // Backspace
+
+    STOR R0 R3.
+    ADDC R3 1.
+    SETC R1 0xFF0.  STOR R0 R1.
+    JUMP read.
+MARK backspace.
+    SETC R2 0x300.  SUBN R2 R3.  YEQL R2 read.      // STOP ITS ALREADY EMPTY DAMMIT
+    SUBC R3 1.
+    SETC R1 0xFF0.  STOR R0 R1.                     // erase a character
+    JUMP read.
+MARK check.
+    SETC R2 0x300.      SUBN R2 R3.     YEQL R2 cmdline.
+    SETC R2 0.          STOR R2 R3.
+    SETC R1 bot_bun.    CALL print.
+
+    SETC R1 0x300. SETC R2 cmd_clear.  CALL compare. YEQL R0 clear.
+    SETC R1 0x300. SETC R2 cmd_help.   CALL compare. YEQL R0 help.
+    SETC R1 0x300. SETC R2 cmd_quit.   CALL compare. YEQL R0 quit.
+    SETC R1 0x300. SETC R2 cmd_reboot. CALL compare. YEQL R0 reboot.
+    SETC R1 0x300. SETC R2 cmd_shell.  CALL compare. YEQL R0 shell.
+    SETC R1 0x300. SETC R2 cmd_prog1.  CALL compare. YEQL R0 program1.
+    SETC R1 0x300. SETC R2 cmd_prog2.  CALL compare. YEQL R0 program2.
 
     SETC R1 unknown. CALL print.
     JUMP cmdline.
-MARK quit.
-    SETC R1 goodbye. CALL print. HALT.
-MARK reboot.
-    JUMP reboot_func.
-MARK shell.
-    JUMP shell_func.
-MARK program1.
-    JUMP program1_func.
+MARK clear.
+    SETC R0 12. SETC R1 0xFF0. STOR R0 R1.
+    SETC R0 0.  SETC R1 0xFF5. STOR R0 R1.
+    JUMP cmdline.
+
 MARK help.
-    JUMP help_func.
-
-MARK reboot_func.
-    SETC R0 0xF00.
-    PUSH R0.
-    RETN.
-
-MARK help_func.
     SETC R1 help_text. CALL print.
     JUMP cmdline.
-    
+MARK quit.
+    SETC R1 goodbye.    CALL print.
+    SETC R1 0xFF7.      SETC R0 200.        STOR R0 R1.
+MARK quit_wait.
+    LOAD R0 R1.         NEQL R0 quit_wait.
+    HALT.
+MARK reboot.
+    SETC R1 0xFF6. LOAD R0 R1.
+    SETC R0 0xF00. JREG R0.
 
-MARK shell_func.
-    SETC R0 0x400.
-    PUSH R0.
+MARK shell.
+    SETC R0 0x400. JREG R0.
+
+MARK program1.
+    SETC R0 0x800. JREG R0.
+
+MARK program2.
+    SETC R0 0xA00. JREG R0.
+
+
+MARK compare.
+    LOAD R0 R1. LOAD R3 R2. SUBN R0 R3.     // compare the R1 and R2 we got in check
+    NEQL R0 compare_nah.
+    YEQL R3 compare_yay.
+
+    ADDC R1 1.
+    ADDC R2 1.
+    JUMP compare.
+MARK compare_yay.
+    SETC R0 0.
+    RETN.
+MARK compare_nah.
+    SETC R0 1.
     RETN.
 
-MARK program1_func.
-    SETC R0 0x800.
-    PUSH R0.
-    RETN.
 
 // Print (always below everything)
 MARK print.
@@ -65,12 +99,22 @@ MARK next.
 MARK done.
     RETN.
 
-MARK hello. TEXT "Welcome to the ROS Kernel!\nType h then ENTER for help.\n".
+MARK hello. TEXT "Welcome to the ROS Kernel!\nType help then ENTER for help.\n".
 MARK arrow. TEXT "(KERNEL)> ".
 MARK goodbye. TEXT "Thank you for using ROS!\n".
 
 MARK unknown. TEXT "Unknown command. Try again.\n".
+
 MARK echo_text. TEXT "Echo'd \n".
+MARK bot_bun. TEXT "\n".
 
 MARK help_text.
-TEXT "COMMAND LIST: h - help | q - quit | r - reboot | 1 - shell | 2 - test program for a delay timer\n".
+TEXT "COMMAND LIST: clear | help | quit | reboot | shell | timertest | happynewyear\n".
+
+MARK cmd_clear.  TEXT "clear".
+MARK cmd_help.   TEXT "help".
+MARK cmd_quit.   TEXT "quit".
+MARK cmd_reboot. TEXT "reboot".
+MARK cmd_shell.  TEXT "shell".
+MARK cmd_prog1.  TEXT "timertest".
+MARK cmd_prog2.  TEXT "happynewyear".

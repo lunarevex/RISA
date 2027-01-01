@@ -10,7 +10,7 @@ SETC R1 b.  CALL print.
 
 MARK quit.
     SETC R1 bot_bun. CALL print.
-    SETC R0 0.  PUSH R0.    RETN.
+    SETC R0 0.  JREG R0.
 
 MARK print.
     SETC R2 0xFF0.
