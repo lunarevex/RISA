@@ -20,9 +20,7 @@ MARK post.
 // Give it to the kernel
 MARK kernel_handoff.
     SETC R1 kernel_text. CALL print.
-    SETC R0 0.
-    PUSH R0.
-    RETN.
+    SETC R0 0. JREG R0.
 
 // Print (always below everything)
 MARK print.

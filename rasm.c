@@ -36,7 +36,7 @@ typedef struct {
 
 typedef struct { char name[NAME_LEN]; int index; } Label;
 
-typedef enum { FIX_OFF6, FIX_OFF8, FIX_ADDR } FixKind;
+typedef enum { FIX_OFF6, FIX_OFF8, FIX_ADDR, FIX_RET_ADDR } FixKind;
 typedef struct { char name[NAME_LEN]; int index, line; FixKind kind; } Fixup;
 
 typedef struct {
@@ -143,8 +143,8 @@ static void resolve_fixups(Asm *a)
         if (label < 0) { error(a, "unknown label", f->name); return; }
 
         int target = a->labels[label].index;
-        if (f->kind == FIX_ADDR) { 
-            int addr = (a->origin + target) & WORDMASK;
+        if (f->kind == FIX_ADDR || f->kind == FIX_RET_ADDR) {
+            int addr = (f->kind == FIX_RET_ADDR) ? (a->origin + f->index + 7) & WORDMASK : (a->origin + target) & WORDMASK;
             a->out[f->index]     |= addr >> 6;
             a->out[f->index + 1] |= addr & 0x3F;
         } else {
@@ -202,6 +202,7 @@ static const struct { const char *name; Format fmt; int op, sub; } table[] = {
 };
 
 static const int operand_count[] = {0, 1, 1, 2, 2, 2, 1, 2};
+static void set_const(Asm *a, int rd, const char *value);
 
 static int basic(Asm *a, const Statement *s)
 {
@@ -223,8 +224,36 @@ static int basic(Asm *a, const Statement *s)
         case F_RR:   emit_r(a, op, reg(a, x), reg(a, y), sub); break;
         case F_SIMM: emit_i(a, op, reg(a, x), number(a, y, -32, 31)); break;
         case F_UIMM: emit_i(a, op, reg(a, x), number(a, y, 0, 63)); break;
-        case F_JUMP: jump_to(a, op << 8, x, 8); break;
-        case F_BRANCH: jump_to(a, (op << 8) | (reg(a, x) << 6), y, 6); break;
+        case F_JUMP: {
+            if (is_number(x)) { jump_to(a, op << 8, x, 8); }
+            else if (op == JUMP) {
+                set_const(a, 0, x);
+                emit_r(a, OPCORE, 0, 0, PUSH);
+                emit_r(a, OPCORE, 0, 0, RETURN);
+            }
+            else {
+                add_fixup(a, x, FIX_RET_ADDR);
+                emit_i(a, LOHI, 0, 0);
+                emit_i(a, OROC, 0, 0);
+                emit_r(a, OPCORE, 0, 0, PUSH);
+                set_const(a, 0, x);
+                emit_r(a, OPCORE, 0, 0, PUSH);
+                emit_r(a, OPCORE, 0, 0, RETURN);
+            }
+            break;
+        }
+        case F_BRANCH:
+            int word = (op << 8) | (reg(a, x) << 6);
+            if (is_number(y)) {
+                jump_to(a, word, y, 6);
+            }
+            else {
+                emit(a, word | 1);
+                emit(a, (JUMP << 8) | 1);
+                jump_to(a, JUMP << 8, y, 8);
+            }
+            // jump_to(a, (op << 8) | (reg(a, x) << 6), y, 6);
+            break;
         }
         return 1;
     }
@@ -276,6 +305,10 @@ static int shortcut(Asm *a, const Statement *s)
     if (IS("MARK", 1))      define_label(a, x);
     else if (IS("SETC", 2)) set_const(a, reg(a, x), y);
     else if (IS("CLER", 1)) emit_i(a, ANDC, reg(a, x), 0);
+    else if (IS("JREG", 1)) {
+        emit_r(a, OPCORE, 0, reg(a, x), PUSH);
+        emit_r(a, OPCORE, 0, 0, RETURN);
+    }
     else if (IS("SUBC", 2)) emit_i(a, ADDC, reg(a, x), -number(a, y, -31, 32));
     else if (IS("COPY", 2)) {                
         int rd = reg(a, x), rs = reg(a, y);

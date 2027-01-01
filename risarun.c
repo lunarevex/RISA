@@ -1,5 +1,6 @@
 /*
-RISARUN-1
+RISARUN-2
+NOTE: THIS IS THE DISPLAY VERSION THAT CONTAINS TIGR FOR A DISPLAY!
 
 @ Regiel Glenn Salac / Lunarevex
 
@@ -7,7 +8,7 @@ Compared to RISACOM-1 that did everything, the job has now been divided between 
 1. RASM.c / RASM.h (Translator: takes in .r file/s and converts them into 12-bit words)
     NOTE: RASM.c was mostly made by an LLM (similar to RISACOM-1, I don't like writing lexers and parsers)
 2. RISACOM.c (Hex output: Reads a .r file, calls RASM, and outputs a .hex file for Logisim)
-3. RISARUN.c (vCPU/Runner: Reads a .r file, calls RASM, and executes the instructions)
+3. RISARUN.c (vCPU/Runner: Reads a .r file, calls RASM, and executes the instructions in a display via TIGR)
 
 ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
 */
@@ -21,19 +22,96 @@ ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
 #include <stdio.h>
 #include "isa.h"
 #include "rasm.h"
+#include "tigr.h"
 
 uint16_t mem[MEMSIZE];
 uint16_t regs[4];
 uint16_t PC = BOOTROM, SP = BOOTROM;
 
-uint8_t screen[1024];
-int pixel_pos;
+// uint8_t screen[1024];
+uint8_t vram[4096] = {0};
+Tigr *screen = NULL;
+uint16_t pixel_pos = 0;
 bool screen_used = false;  
 
 struct timespec elapsed_time;
 long end_time = 0;
 
 bool halted = false;
+
+TPixel palette[8] = {
+    {0,   0,   0,   255}, // 0 (000): Black
+    {0,   255, 0,   255}, // 1 (001): Green
+    {0,   0,   255, 255}, // 2 (010): Blue
+    {0,   255, 255, 255}, // 3 (011): Cyan
+    {255, 0,   0,   255}, // 4 (100): Red
+    {255, 255, 0,   255}, // 5 (101): Yellow
+    {255, 0,   255, 255}, // 6 (110): Magenta
+    {255, 255, 255, 255}  // 7 (111): White
+};
+
+int display_key = 0;
+char tty_buf[2048] = "";
+int tty_len = 0;
+int tty_col = 0;
+
+void tty_add(char c) {
+    putchar(c); fflush(stdout);     // debugging (shows terminal output stuff)
+    if (c == 12) {                  // \f - clear everything
+        tty_len = 0;
+        tty_col = 0;
+        tty_buf[0] = '\0';
+        return;
+    }
+
+    if (c == '\b' || c == 127) {
+        if (tty_len > 0) {
+            if (tty_buf[--tty_len] != '\n' && tty_col > 0) { tty_col--; } 
+            tty_buf[tty_len] = '\0';
+        }
+        return;
+    }
+    if (c < 32 && c != '\n') return;
+
+    // Auto-wrap at 38 characters so text never cuts off the right edge!
+    if (c != '\n' && tty_col >= 38) {
+        tty_buf[tty_len++] = '\n';
+        tty_col = 0;
+    }
+
+    if (tty_len >= 1900) { tty_len = 0; tty_col = 0; }      // remove safeguard if causing problems
+    tty_buf[tty_len++] = c;
+    tty_buf[tty_len] = '\0';
+    tty_col = (c == '\n') ? 0 : tty_col + 1;
+
+    // Keep at most 18 lines on screen so the bottom never clips below 256px
+    int lines = 0;
+    for (int i = 0; i < tty_len; i++) {
+        if (tty_buf[i] == '\n') lines++;
+    }
+    while (lines > 12 || tty_len > 500) {
+        int drop = 0;
+        while (drop < tty_len && tty_buf[drop] != '\n') drop++;     // keep walking until \n
+        if (drop == tty_len) break;                                 
+        drop++;                                                     // end of the line, so include \n too
+
+        for (int i = 0; i <= tty_len - drop; i++) {
+            tty_buf[i] = tty_buf[i + drop];
+        }
+        tty_len -= drop;
+        lines--;
+    }
+}
+
+
+void render_screen(void) {
+    tigrClear(screen, palette[0]);
+    for (int i = 0; i < 4096; i++) {
+        if (vram[i]) { tigrFillRect(screen, (i & 63) * 4, (i >> 6) * 4, 4, 4, palette[vram[i]]); }// tigrPlot(screen, i & 63, i >> 6, palette[vram[i]]);
+    }
+    tigrPrint(screen, tfont, 8, 8, palette[1], tty_buf);
+    tigrUpdate(screen);
+}
 
 void push(uint16_t value) {
     SP = (SP - 1) & WORDMASK;
@@ -51,12 +129,14 @@ uint16_t pop(void) {
     return value;
 }
 
+/*
 void draw(void) {
     for (int i = 0; i < 1024; i++) {
         printf("\033[4%dm  ", screen[i]);
         if (i % 32 == 31) printf("\033[0m\n");
     }
 }
+*/
 
 long time_currenttick(void) {
     clock_gettime(CLOCK_MONOTONIC, &elapsed_time);
@@ -64,6 +144,9 @@ long time_currenttick(void) {
 }
 
 int main(int argc, char *argv[]){
+    // WINDOW SHENANIGANS
+    screen = tigrWindow(256, 256, "R Operating System", TIGR_3X | TIGR_RETINA);
+
 /*  
     const char *input_file = "program.r";
     if (argc > 1) input_file = argv[1];
@@ -109,12 +192,12 @@ int main(int argc, char *argv[]){
         case STORE:
             uint16_t address = regs[rs];
             uint16_t value = regs[rd];
-            if (address == MMIO_TTY) { putchar(regs[rd] & 0x7F); }
-            // remove later when switching away from terminal display
-            else if (address == PIXEL_POS) { pixel_pos = value & 1023; }
-            else if (address == PIXEL_COL) { screen[pixel_pos] = value & 7; screen_used = true; }
-            else if (address == PIXEL_FAS) { screen[pixel_pos] = value & 7; pixel_pos = (pixel_pos + 1) & 1023; screen_used = true; }
-            else if (address == SCREEN_CLR) { memset(screen, value & 7, sizeof(screen)); screen_used = true; }
+            if (address == MMIO_TTY) { tty_add(value & 0x7F); } // putchar(regs[rd] & 0x7F); }
+            else if (address == PIXEL_POS) { pixel_pos = value & 0xFFF; }
+            // y is the upper 6 bits to make it consistent with the whole (y*64 + x) thing
+            else if (address == PIXEL_COL) { vram[pixel_pos] = value & 7; screen_used = true; }
+            else if (address == PIXEL_FAS) { vram[pixel_pos] = value & 7; pixel_pos = (pixel_pos + 1) & 0xFFF; screen_used = true; }
+            else if (address == SCREEN_CLR) { memset(vram, value & 7, 4096); screen_used = true; }
             else if (address == MMIO_TIME) {end_time = time_currenttick() + value; fflush(stdout); }
             else if (address < BOOTROM) { mem[address] = regs[rd]; }
             break;
@@ -170,7 +253,7 @@ int main(int argc, char *argv[]){
         case LOAD:
             uint16_t load_address = regs[rs];
             if (load_address == MMIO_KEY) {
-                regs[rd] = 3;
+                // regs[rd] = 3;
                 /*
                 this was patchwork lol
 
@@ -178,13 +261,31 @@ int main(int argc, char *argv[]){
                 if (c == EOF) halted = true;
                 regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
                 */
+                if (!display_key) {
+                    display_key = tigrReadChar(screen);
+                    if (display_key == '\r') display_key = '\n';
+                    if (display_key == 127) display_key = '\b';
+                }
+                regs[rd] = display_key ? 3 : 2;
             }
             else if (load_address == MMIO_TTY) {
-                if (screen_used) { printf("\n"); draw(); screen_used = false; }
+                /*
+                // if (screen_used) { printf("\n"); draw(); screen_used = false; }
+                render_screen();
                 fflush(stdout);
                 int c = getchar();
                 if (c == EOF) halted = true;
                 regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
+                */
+                while (!display_key && !tigrClosed(screen)) {
+                    render_screen();
+                    display_key = tigrReadChar(screen);
+                    if (display_key == '\r') display_key = '\n';
+                    if (display_key == 127) display_key = '\b';
+                }
+                if (tigrClosed(screen)) halted = true;
+                regs[rd] = display_key & 0x7F;
+                display_key = 0;
             }
             else if (load_address == MMIO_RAND) { regs[rd] = rand() & WORDMASK; }
             else if (load_address == MMIO_TIME) { 
@@ -200,9 +301,17 @@ int main(int argc, char *argv[]){
             break;
         }
         regs[rd] &= WORDMASK;
-    }
-    if (screen_used) { draw(); }
 
+        static int tick_div = 0;
+        if (++tick_div >= 500) {
+            tick_div = 0;
+            if (tigrClosed(screen)) { halted = true; }
+            render_screen();
+        }
+    }
+    // if (screen_used) { draw(); }
+    
+    tigrFree(screen);
     printf("\nR0=%03X R1=%03X R2=%03X R3=%03X\n", regs[0], regs[1], regs[2], regs[3]);
     return 0;
 }
