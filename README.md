@@ -21,7 +21,7 @@
   - [R](#r-programming-language-1)
 
 ## RISA | What is it?
-This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains its own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFF8 onwards is unused), alongside a 4096-word address space (unified memory).
+This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains its own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFF9 onwards is unused), alongside a 4096-word address space (unified memory).
 
 ## RISA | Instruction Set Architecture
 - Reset: R0-R3 is 000, PC = F00 (ROM-exclusive address), SP = F00, and NOT HALT.
@@ -46,7 +46,7 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 
 | OPCODE (11-8) | Purpose | Extra |
 | :---: | :---: | :---: |
-| 0 | CORE/SYSTEM OPERATIONS | [SUBOP: 0 - HALT, 1 - RETURN (POP into PC), 2 - PUSH (SP = SP - 1 and memory[SP] = Rs)]
+| 0 | CORE/SYSTEM OPERATIONS | [SUBOP: 0 - HALT, 1 - RETURN (POP into PC), 2 - PUSH (SP = SP - 1 and memory[SP] = Rs), 3 - DNDI (DND INTERRUPT ON), 4 - ENDI (END INTERRUPT)]
 | 1 | STORE | memory[Rs] = Rd
 | 2 | JUMP | Jumps into a specific 8-bit offset
 | 3 | CALL | SP = SP -1 and memory[SP] = next instruction address then PC = PC + offset
@@ -62,12 +62,15 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 | D | LOAD | Rd = memory[Rs]
 | E-F | Unused
 
+> NOTE: As of v2.04, DNDI and ENDI is not in the Logisim Circuit!
+
 ## RISA | Limitations
 > 1. RISARUN currently only works reliably on Linux (where I tested it) or anything similar that also uses POSIX timers and ANSI colors for the terminal. I have NOT tested it for Windows nor MacOS.
-> 2. Currently, risarun.c's code makes it so that 0xFF1 always reports that a key is waiting. 0xFF0 also pauses for input when read. This will be addressed in later updates.
-> 3. risacom.c only assembles for ROM right now (0xF00, 240 words). That also means multiple .r files isn't supported (yet)
-> 4. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
-> 5. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
+> 2. risacom.c only assembles for ROM right now (0xF00, 240 words). That also means multiple .r files isn't supported (yet)
+> 3. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
+> 4. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
+> 5. Not necessarily a limitation, but the hardware interrupt is hardcoded to be at 0x010 and fires every 50ms.
+> 6. [starting v2.04] You cannot use STORE in the kernel's memory address (0x000-0x3FF) unless ran from the BIOS (bios.r) or the kernel itself (kernel.r).
 
 ## RISA | Memory Map
 > NOTE: This is simply the general map, look into the specific .r code (or check out isa.h) for specific mapping of that range.
@@ -75,27 +78,23 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 | Memory Address Range | Amount | Purpose |
 | :---: | :---: | :---:|
 | 0x000-0x3FF | 1024  | Kernel RAM |
-| 0x400-0x7FF | 1024 | Shell (Program 1)* |
-| 0x800-0x9FF | 512 | Program 2* |
-| 0xA00-0xBFF | 512 | Program 3* |
-| 0xC00-0xDFF | 512 | Program 4* |
-| 0xE00-0xEFF | 256 | Stack (Not Enforced)*|
+| 0x400-0xDFF | 2560 | Bank Switch Allocation (for up to 16 programs)
+| 0xE00-0xEFF | 256 | Stack (the kernel, along with each bank, has their own unique stack here)|
 | 0xF00-0xFEF | 240 | ROM |
 | 0xFF0-0xFFF | 16  | MMIO (check below) |
 
 | MMIO | Command | Description |
 | :---: | :---: | :---: |
-| 0xFF0 | TTY | Write prints to TTY / Read checks for key pressed 
-| 0xFF1 | Keyboard | Read for status (Bit 0 = waiting for a key / Bit 1 = 'Is it ready to print?')
+| 0xFF0 | TTY | Write prints to TTY (ASCII 12 write \f which is clear TTY) / Read checks for key pressed 
+| 0xFF1 | Keyboard | Read for status (Bit 0 = waiting for a key / Bit 1 = 'Is it ready to print?') / Write to send a 3-bit color for the display TTY
 | 0xFF2 | Pixel Position | (y*64 + x)
 | 0xFF3 | MMIO (Pixel Color) | Uses 3-bit RGB Color (4 - R, 2 - B, 1 - G)
 | 0xFF4 | MMIO (Fast Pixel Color)** | Pixel Color but it also moves to another position in a single MMIO
 | 0xFF5 | Clear Screen | The value you give is the color it'll reset to
 | 0xFF6 | Random | Reads a random 12-bit number
 | 0xFF7 | Time | Write to start / Read to check ticks left, 1 tick is 10ms
-| 0xFF8-0xFFF | Unused |
-
-> *These are not strictly enforced, so be careful that your stack doesn't overlap with any programs (including the shell).
+| 0xFF8 | Bank Select | Read returns the current bank being used / Write has 16 available banks each program can latch onto worth 2560 instructions
+| 0xFF9-0xFFF | Unused |
 
 > **I've made this work but it is currently unused in the ROS files.
 
@@ -113,9 +112,10 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 ---
 > Build Risarun (New Display Version): gcc -Wall rasm.c risarun.c tigr.c -o risarun -lGLU -lGL -lX11
 
-> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/program.r ROS/program2.r
+> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/timer.r ROS/newyear.r 
 
-> NOTE: ROS supports 1 more additional program after program2.r within 512 word instructions. Though be careful as I have not strictly implemented a stack underflow guard.
+> *NOTE: Only the kernel.r file is strictly required for ROS to work. Any other programs uses one of 16 slots in the bank. Adding shell.r, timer.r, and newyear.r means 3 slots are being used.
+
 
 ### OLD VERSION - Display doesn't work
 > Requirements:
@@ -140,6 +140,7 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 4. Numbers can be decimal or hex (0xFF0). The word TO is optional (usually used for SETC and COPY).
 5. PRNT and NEGT temporarily use a separate register and a stack.
 6. When using TEXT, \n means newline.
+7. JUMP and CALL automatically expand to a full 12-bit address if needed. No more annoying jump is too long errors...
 
 ## Documentation
 ### Language-specific (convenience/QoL):
@@ -184,6 +185,7 @@ HALT. |		[Halts the entire program]
 STOR Rd Rs. |		[Stores into a memory address / memory[Rs] = Rd]
 LOAD Rd Rs. |		[Loads a memory address / Rd = memory[Rs]]
 JUMP destination. |	[Jumps into a specific 8-bit offset or a label]
+JREG Rd. | [Jumps directly to the 12-bit address stored in Rd]
 
 ### Branch Control (compared to zero, jumps to specific 6-bit offset or a label):
 | Command | Description |
@@ -229,7 +231,7 @@ POPO Rd. | 	[Increases the stack (SP + 1) / Rd = memory[SP] then SP = SP + 1]
 > ^ R0-R3, RAM and ROM registers (divides the bits into instructions)
 
 ![CPU4](./Screenshots/CPU4.png)
->^ TTY, Keyboard, and 32x32 8-color Display
+>^ TTY, Keyboard, and 32x32 8-color Display (In the vCPU this is 64x64 btw)
 
 ## R Operating System
 ![ROS](./Screenshots/KERNEL.png)

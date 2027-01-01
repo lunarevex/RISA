@@ -1,11 +1,5 @@
+SETC R0 3.      SETC R1 0xFF1.      STOR R0 R1.
 SETC R1 hello. CALL print.
-
-// a better but longer call for far commands
-// SETC R0 after_print.    
-// PUSH R0.                // go back to after_print after print 
-// SETC R0 print.          // R0 becomes print
-// JREG R0.                // print subroutine then comes back below
-// MARK after_print.
 
 MARK cmdline.
     SETC R3 0x780.
@@ -38,11 +32,8 @@ MARK check.
 
     SETC R1 unknown. CALL print.
     JUMP cmdline.
-
 MARK clear.
-    SETC R0 12. SETC R1 0xFF0. STOR R0 R1.
-    SETC R0 0.  SETC R1 0xFF5. STOR R0 R1.
-    JUMP cmdline.
+    CALL clear_screen. JUMP cmdline.
 MARK help.
     SETC R1 help_text. CALL print.
     JUMP cmdline.
@@ -85,32 +76,16 @@ MARK cmdjump.
     SETC R3 0x780.
     JUMP echo.
 
+// KERNEL COMMANDS
+
 MARK compare.
-    LOAD R0 R1.             LOAD R3 R2.     SUBN R0 R3.     // compare the R1 and R2 we got in check
-    NEQL R0 compare_nah.
-    YEQL R3 compare_yay.
+    SETC R0 0x008. JREG R0.
 
-    ADDC R1 1.
-    ADDC R2 1.
-    JUMP compare.
-MARK compare_yay.
-    SETC R0 0.
-    RETN.
-MARK compare_nah.
-    SETC R0 1.
-    RETN.
-
-// Print (always below everything)
 MARK print.
-    SETC R2 0xFF0.
-MARK next.
-    LOAD R0 R1.
-    YEQL R0 done.
-    STOR R0 R2.
-    ADDC R1 1.
-    JUMP next.
-MARK done.
-    RETN.
+    SETC R0 0x004. JREG R0.
+
+MARK clear_screen.
+    SETC R0 0x00C. JREG R0.
 
 MARK hello.         TEXT "Welcome to the Shell!\nType help then ENTER for help.\n".
 MARK arrow.         TEXT "(SHELL)> ".

@@ -23,6 +23,18 @@ MMIO:               0xFF0-0xFFF
 #define SCREEN_CLR      0xFF5
 #define MMIO_RAND       0xFF6
 #define MMIO_TIME       0xFF7
+#define BANK_SEL        0xFF8
+
+/*
+Planned Budget Remaining:
+0xFF9   AUDIO
+0xFFA   CONTROLLER/GAMEPAD
+0xFFB   STORAGE SECTOR
+0xFFC   STORAGE OFFSET
+0xFFD   STORAGE DATA
+0xFFE   EXPANSION INDEX
+0xFFF   EXPANSION DATA
+*/
 
 typedef enum {
     OPCORE = 0x0,   STORE = 0x1,    JUMP = 0x2, CALL = 0x3,
@@ -32,7 +44,8 @@ typedef enum {
 } OPCODES;
 
 typedef enum {
-    HALT = 0x0, RETURN = 0x1, PUSH = 0x2
+    HALT = 0x0, RETURN = 0x1, PUSH = 0x2,
+    DNDI = 0x3, ENDI = 0x4                  // DNDI and ENDI are currently not in Logisim
 } COREOP;
 
 typedef enum {

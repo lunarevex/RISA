@@ -179,9 +179,13 @@ static const struct { const char *name; Format fmt; int op, sub; } table[] = {
     {"HALT", F_NONE,   OPCORE, HALT},
     {"RETN", F_NONE,   OPCORE, RETURN},
     {"PUSH", F_PUSH,   OPCORE, PUSH},
+    {"DNDI", F_NONE,   OPCORE, DNDI},
+    {"ENDI", F_NONE,   OPCORE, ENDI},
+
     {"POPO", F_POP,    OPALU,  POPO},
     {"STOR", F_RR,     STORE, 0},
     {"LOAD", F_RR,     LOAD, 0},
+
     {"ADDN", F_RR,     OPALU,  ADDN},
     {"SUBN", F_RR,     OPALU,  SUBN},
     {"ANDN", F_RR,     OPALU,  ANDN},
@@ -189,12 +193,15 @@ static const struct { const char *name; Format fmt; int op, sub; } table[] = {
     {"XORN", F_RR,     OPALU,  XORN},
     {"SHIL", F_RR,     OPALU,  SHIL},
     {"SHIR", F_RR,     OPALU,  SHIR},
+
     {"ADDC", F_SIMM,   ADDC, 0},
     {"ANDC", F_UIMM,   ANDC, 0},
     {"OROC", F_UIMM,   OROC, 0},
+
     {"LOHI", F_UIMM,   LOHI, 0},
     {"JUMP", F_JUMP,   JUMP, 0},
     {"CALL", F_JUMP,   CALL, 0},
+    
     {"YEQL", F_BRANCH, BEQ,  0},
     {"NEQL", F_BRANCH, BNE,  0},
     {"LESS", F_BRANCH, BLT,  0},

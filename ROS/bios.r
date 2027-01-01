@@ -1,4 +1,5 @@
 MARK start_bios.
+    SETC R0 2.      SETC R1 0xFF1.      STOR R0 R1.     // TTY color selector
     SETC R1 hello_world. CALL print.
 
 MARK pre.

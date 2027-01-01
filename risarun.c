@@ -24,21 +24,39 @@ ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
 #include "rasm.h"
 #include "tigr.h"
 
+// RAM + Registers
 uint16_t mem[MEMSIZE];
 uint16_t regs[4];
 uint16_t PC = BOOTROM, SP = BOOTROM;
 
-// uint8_t screen[1024];
+// VRAM + Screen
 uint8_t vram[4096] = {0};
 Tigr *screen = NULL;
 uint16_t pixel_pos = 0;
 bool screen_used = false;  
+int tty_color = 1;              // terminal text color (default is GREEN / 1)
 
+// Banks
+#define MAXBANKS 16
+#define BANKSIZE 2816 // 0x400-0xEFF private stack incl., change value if allocating a larger size to banks
+uint16_t banks[MAXBANKS][BANKSIZE];
+int num_banks = 0;
+int cur_banks = 0; 
+
+// TIMER + Halt
 struct timespec elapsed_time;
 long end_time = 0;
 
 bool halted = false;
 
+// Hardware Interrupts
+long interrupt_next_tick = 0;
+bool am_i_dnd = true;
+
+// Kernel flag
+bool bios_kernel_access = true;
+
+// Follows 3-bit RBG (4 - R, 2 - B, 1 - G)
 TPixel palette[8] = {
     {0,   0,   0,   255}, // 0 (000): Black
     {0,   255, 0,   255}, // 1 (001): Green
@@ -109,14 +127,14 @@ void render_screen(void) {
     for (int i = 0; i < 4096; i++) {
         if (vram[i]) { tigrFillRect(screen, (i & 63) * 4, (i >> 6) * 4, 4, 4, palette[vram[i]]); }// tigrPlot(screen, i & 63, i >> 6, palette[vram[i]]);
     }
-    tigrPrint(screen, tfont, 8, 8, palette[1], tty_buf);
+    tigrPrint(screen, tfont, 8, 8, palette[tty_color], tty_buf);
     tigrUpdate(screen);
 }
 
 void push(uint16_t value) {
     SP = (SP - 1) & WORDMASK;
-    if (SP < PROGRAM) {
-        fprintf(stderr, "Stack overflow\n");
+    if (SP < PROGRAM || SP >= BOOTROM) {
+        fprintf(stderr, "Stack overflow. Please be careful.\n");
         halted = true;
         return;
     }
@@ -124,6 +142,12 @@ void push(uint16_t value) {
 }
 
 uint16_t pop(void) {
+    if (SP >= BOOTROM) {
+        fprintf(stderr, "Stack underflow. Please be careful.\n");
+        halted = true;
+        return 0;
+    }
+
     uint16_t value = mem[SP];
     SP = (SP + 1) & WORDMASK;
     return value;
@@ -147,28 +171,37 @@ int main(int argc, char *argv[]){
     // WINDOW SHENANIGANS
     screen = tigrWindow(256, 256, "R Operating System", TIGR_3X | TIGR_RETINA);
 
-/*  
-    const char *input_file = "program.r";
-    if (argc > 1) input_file = argv[1];
+    // uint16_t origin[] = { BOOTROM, KERNEL, 0x400, 0x800, 0xA00, 0xC00 };
+    // int size[] =        { 240,     1024,   1024,  512,   512,   512 };
 
-    int bootcount = assemble(input_file, BOOTROM, &mem[BOOTROM], 240);
-    PC = BOOTROM;
-    if (bootcount < 0) {
+   if (argc < 3 || argc > MAXBANKS + 3) {
+        printf("Usage: ./risarun ROS/bios.r ROS/kernel.r [bank0.r] [bank1.r]...\n");
         return 1;
     }
-*/
-    uint16_t origin[] = { BOOTROM, KERNEL, 0x400, 0x800, 0xA00, 0xC00 };
-    int size[] =        { 240,     1024,   1024,  512,   512,   512 };
 
-   if (argc < 2 || argc > 7) {
-        printf("Usage: risarun ROS/bios.r ROS/kernel.r ROS/shell.r [prog2.r] [prog3.r] [prog4.r]\n");
-        return 1;
+    if (assemble(argv[1], BOOTROM, &mem[BOOTROM], 240) < 0) { return 1; }
+    if (assemble(argv[2], KERNEL,  &mem[KERNEL], 1024) < 0) { return 1; }
+
+    num_banks = argc - 3;
+
+    for (int i = 0; i < num_banks; i++) {
+        // 2560 is BANKSIZE but without the private stack, safeguard to prevent spilling
+        if (assemble(argv[i + 3], PROGRAM, banks[i], 2560) < 0) { return 1; }
     }
-    for (int i = 0; i < argc - 1; i++) {
-        if (assemble(argv[i + 1], origin[i], &mem[origin[i]], size[i]) < 0)
-            return 1;
-    }
+
+    if (num_banks > 0) { memcpy(&mem[PROGRAM], banks[0], BANKSIZE * sizeof(uint16_t)); }
+
     while (!halted) {
+        if (!am_i_dnd && time_currenttick() >= interrupt_next_tick) {
+            interrupt_next_tick = time_currenttick() + 5;
+            am_i_dnd = true;
+            push(PC);
+            PC = 0x010;
+        }
+
+        uint16_t current_PC = PC;
+        bios_kernel_access = (current_PC < PROGRAM) || (current_PC >= BOOTROM);
+
         uint16_t instruction = mem[PC];
         PC = (PC + 0x001) & WORDMASK;
 
@@ -188,17 +221,35 @@ int main(int argc, char *argv[]){
             if (so == HALT) { halted = true; }
             if (so == RETURN) { PC = pop() & WORDMASK; }
             if (so == PUSH) { push(regs[rs]);}
+            if (so == DNDI) { am_i_dnd = true;}
+            if (so == ENDI) { am_i_dnd = false; interrupt_next_tick = time_currenttick() + 5;}
             break;
         case STORE:
             uint16_t address = regs[rs];
             uint16_t value = regs[rd];
-            if (address == MMIO_TTY) { tty_add(value & 0x7F); } // putchar(regs[rd] & 0x7F); }
+            if (address == MMIO_TTY) { tty_add(value & 0x7F); }
+            else if (address == MMIO_KEY) { tty_color = value & 0x7F; }
             else if (address == PIXEL_POS) { pixel_pos = value & 0xFFF; }
             // y is the upper 6 bits to make it consistent with the whole (y*64 + x) thing
             else if (address == PIXEL_COL) { vram[pixel_pos] = value & 7; screen_used = true; }
             else if (address == PIXEL_FAS) { vram[pixel_pos] = value & 7; pixel_pos = (pixel_pos + 1) & 0xFFF; screen_used = true; }
             else if (address == SCREEN_CLR) { memset(vram, value & 7, 4096); screen_used = true; }
-            else if (address == MMIO_TIME) {end_time = time_currenttick() + value; fflush(stdout); }
+            else if (address == MMIO_TIME) { end_time = time_currenttick() + value; fflush(stdout); }
+            else if (address == BANK_SEL) { 
+                int next_bank = value & 0x00F;
+                if (next_bank < num_banks && next_bank != cur_banks) {
+                    memcpy(banks[cur_banks], &mem[PROGRAM], BANKSIZE * sizeof(uint16_t));
+                    memcpy(&mem[PROGRAM], banks[next_bank], BANKSIZE * sizeof(uint16_t));
+                    cur_banks = next_bank;
+                }
+            }
+            else if (address < PROGRAM) {
+                if (!bios_kernel_access) {
+                    fprintf(stderr, "Kernel is write-protected, check your STORE commands.\n");
+                    halted = true;
+                }
+                mem[address] = regs[rd];
+            }
             else if (address < BOOTROM) { mem[address] = regs[rd]; }
             break;
         case JUMP:
@@ -253,14 +304,6 @@ int main(int argc, char *argv[]){
         case LOAD:
             uint16_t load_address = regs[rs];
             if (load_address == MMIO_KEY) {
-                // regs[rd] = 3;
-                /*
-                this was patchwork lol
-
-                int c = getchar();
-                if (c == EOF) halted = true;
-                regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
-                */
                 if (!display_key) {
                     display_key = tigrReadChar(screen);
                     if (display_key == '\r') display_key = '\n';
@@ -269,14 +312,6 @@ int main(int argc, char *argv[]){
                 regs[rd] = display_key ? 3 : 2;
             }
             else if (load_address == MMIO_TTY) {
-                /*
-                // if (screen_used) { printf("\n"); draw(); screen_used = false; }
-                render_screen();
-                fflush(stdout);
-                int c = getchar();
-                if (c == EOF) halted = true;
-                regs[rd] = (c == EOF) ? 0 : (c & 0x7F);
-                */
                 while (!display_key && !tigrClosed(screen)) {
                     render_screen();
                     display_key = tigrReadChar(screen);
@@ -292,6 +327,7 @@ int main(int argc, char *argv[]){
                 long remaining_time = end_time - time_currenttick();
                 regs[rd] = (remaining_time > 0) ? remaining_time : 0;
             }
+            else if (load_address == BANK_SEL) { regs[rd] = cur_banks; }
             else { regs[rd] = mem[load_address]; }
             break;
 
