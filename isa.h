@@ -1,3 +1,11 @@
+/*
+ISA.H
+
+@ Regiel Glenn Salac / Lunarevex
+
+This file holds the opcodes and memory addresses for RASM and RISARUN.
+*/
+
 #ifndef ISA_H
 #define ISA_H
 

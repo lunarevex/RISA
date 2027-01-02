@@ -1,15 +1,10 @@
 /*
 RASM-1
 
-@
+RASM.c / RASM.h is a translator that takes in .r file/s and converts them into 12-bit words
+NOTE: RASM.c was mostly made by an LLM (similar to RISACOM-1, I don't like writing lexers and parsers)
 
-Compared to RISACOM-1 that did everything, the job has now been divided between 3 components:
-1. RASM.c / RASM.h (Translator: takes in .r file/s and converts them into 12-bit words)
-    NOTE: RASM.c was mostly made by an LLM (similar to RISACOM-1, I don't like writing lexers and parsers)
-2. RISACOM.c (Hex output: Reads a .r file, calls RASM, and outputs a .hex file for Logisim)
-3. RISARUN.c (vCPU/Runner: Reads a .r file, calls RASM, and executes the instructions)
-
-ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
+I am planning on rewriting my own version from scratch.
 */
 
 

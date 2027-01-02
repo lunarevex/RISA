@@ -1,46 +1,67 @@
 /*
-RISACOM-2
+RISACOM-3
 
 @ Regiel Glenn Salac / Lunarevex
 
-Compared to RISACOM-1 that did everything, the job has now been divided between 3 components:
-1. RASM.c / RASM.h (Translator: takes in .r file/s and converts them into 12-bit words)
-    NOTE: RASM.c was mostly made by an LLM (similar to RISACOM-1, I don't like writing lexers and parsers)
-2. RISACOM.c (Hex output: Reads a .r file, calls RASM, and outputs a .hex file for Logisim)
-3. RISARUN.c (vCPU/Runner: Reads a .r file, calls RASM, and executes the instructions)
-
-ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
+Compared to RISACOM-2 that only supported a single .r file, and one output.hex,
+RISACOM-3 now supports multiple .r files and outputs multiple .hex files
 */
 
 #include <stdio.h>
 #include "isa.h"
 #include "rasm.h"
 
-uint16_t words[240];
+// uint16_t words[240];
+uint16_t mem[MEMSIZE];
 FILE *file;
 
-int main(int argc, char *argv[]){
-    const char *input_file = "program.r";
-    if (argc > 1) input_file = argv[1];
-    int count = assemble(input_file, BOOTROM, words, 240);
+// Banks
+#define MAXBANKS 16
+uint16_t bank[MAXBANKS][2560];
 
-    if (count < 0) {
-        return 1;
-    }
-
-    file = fopen("output.hex", "w");
+int write_hex(char *name, uint16_t ORIGIN, uint16_t *output, int count) {
+    file = fopen(name, "w");
     if (file == NULL) {
         printf("File doesn't exist");
         return 1;
     }
 
     fprintf(file, "v2.0 raw\n");
-    
+
     for (int i = 0; i < count; i++) {
-        fprintf(file, "%03X\n", words[i]);
+        fprintf(file, "%03X\n", output[i]);
     }
     
     fclose(file);
     return 0;
 }
 
+
+int main(int argc, char *argv[]) {
+    if (argc < 3 || argc > MAXBANKS + 3) {
+        printf("Usage: ./risacom ROS/bios.r ROS/kernel.r [extra .r files]\n");
+        return 1;
+    }
+
+    // bios
+    int count = assemble(argv[1], BOOTROM, &mem[BOOTROM], 240);
+    if (count < 0) { return 1; }
+    write_hex("bios.hex", BOOTROM, &mem[BOOTROM], count);
+
+    // kernel
+    count = assemble(argv[2], KERNEL,  &mem[KERNEL], 1024);
+    if (count < 0) { return 1; }
+    write_hex("kernel.hex", KERNEL, &mem[KERNEL], count);
+
+    // program (no stack!)
+    int num_banks = argc - 3;
+    for (int i = 0; i < num_banks; i++) {
+        count = assemble(argv[i + 3], PROGRAM, bank[i], 2560);
+        if (count < 0) { return 1; }
+        char name[64];
+        snprintf(name, sizeof(name), "bank%d.hex", i);
+        write_hex(name, PROGRAM, bank[i], count);
+    }
+
+    return 0;
+}

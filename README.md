@@ -65,12 +65,11 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 > NOTE: As of v2.04, DNDI and ENDI is not in the Logisim Circuit!
 
 ## RISA | Limitations
-> 1. RISARUN currently only works reliably on Linux (where I tested it) or anything similar that also uses POSIX timers and ANSI colors for the terminal. I have NOT tested it for Windows nor MacOS.
-> 2. risacom.c only assembles for ROM right now (0xF00, 240 words). That also means multiple .r files isn't supported (yet)
-> 3. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
-> 4. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
-> 5. Not necessarily a limitation, but the hardware interrupt is hardcoded to be at 0x010 and fires every 50ms.
-> 6. [starting v2.04] You cannot use STORE in the kernel's memory address (0x000-0x3FF) unless ran from the BIOS (bios.r) or the kernel itself (kernel.r).
+> 1. RISARUN has only been tested on Linux (Fedora to be specific), and only works reliably on Linux due to the use of POSIX timers. I have NOT tested it for Windows nor MacOS.
+> 2. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
+> 3. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
+> 4. Not necessarily a limitation, but the hardware interrupt is hardcoded to be at 0x010 and fires every 50ms.
+> 5. [starting v2.04] You cannot use STORE in the kernel's memory address (0x000-0x3FF) unless ran from the BIOS (bios.r) or the kernel itself (kernel.r).
 
 ## RISA | Memory Map
 > NOTE: This is simply the general map, look into the specific .r code (or check out isa.h) for specific mapping of that range.
@@ -100,37 +99,28 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 
 
 ## RISA | Requirements + How to Use
-### NEW VERSION - Uses TIGR, display works
-> Requirements:
+> NOTE: The old version that doesn't use a display is now deprecated. You may check out older versions if you're looking for it.
+
+### > Requirements:
 > - gcc (or any C compiler)
 > - Logisim-evo (optional, only for the .circ and to test the output.hex).
-> - TIGR-related stuff (these are the package names in Fedora): mesa-libGLU-devel mesa-libGL-devel libX11-devel
+> - mesa-libGLU-devel 
+> - mesa-libGL-devel
+> - libX11-devel
 
-> Build Risacom: gcc risacom.c rasm.c -o risacom
+> (on Fedora: sudo dnf install gcc mesa-libGLU-devel mesa-libGL-devel libX11-devel)
 
-> Make a .hex output (make sure the directory is the same as risacom's location): ./risacom [.r file location]
----
-> Build Risarun (New Display Version): gcc -Wall rasm.c risarun.c tigr.c -o risarun -lGLU -lGL -lX11
+### > How to use RISACOM
+> Build Risacom: gcc -Wall risacom.c rasm.c -o risacom
 
-> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/timer.r ROS/newyear.r 
+> Make .hex output/s (make sure the directory is the same as risacom's location): ./risacom ROS/bios.r ROS/kernel.r [additional .r files]
+
+### > How to use RISARUN
+> Build Risarun: gcc -Wall rasm.c risarun.c tigr.c -o risarun -lGLU -lGL -lX11
+
+> Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/timer.r ROS/newyear.r
 
 > *NOTE: Only the kernel.r file is strictly required for ROS to work. Any other programs uses one of 16 slots in the bank. Adding shell.r, timer.r, and newyear.r means 3 slots are being used.
-
-
-### OLD VERSION - Display doesn't work
-> Requirements:
-> - gcc (or any C compiler)
-> - Logisim-evo (optional, only for the .circ and to test the output.hex).
-
-> Build Risarun: gcc -Wall risarun_old.c rasm.c -o risarun_old
-
-> Build Risacom: gcc risacom.c rasm.c -o risacom
-
-> Make a .hex output (make sure the directory is the same as risacom's location): ./risacom [.r file location]
-
-> To run the old ROS: ./risarun_old ROS_202/bios.r ROS_202/kernel.r ROS_202/shell.r ROS_202/program.r
-
-> NOTE: ROS supports up to 2 more programs (.r files), to run them, just add more .r files after program.r. Though do note that these only have a budget of 512 addresses like program.r, compared to shell.r having 1024.
 
 # R Programming Language
 ## Rules
@@ -178,6 +168,8 @@ LOOP. ... ENNL Rd.    |    	[Repeat while Rd < 0]
 | Command | Description |
 |:---:|:---:|
 HALT. |		[Halts the entire program]
+DNDI. |   [Disables interrupts]
+ENDI. |   [Enables interrupts and sets up the next tick (50ms later)]
 
 ### Memory Control:
 | Command | Description |

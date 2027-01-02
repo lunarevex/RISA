@@ -4,13 +4,8 @@ NOTE: THIS IS THE DISPLAY VERSION THAT CONTAINS TIGR FOR A DISPLAY!
 
 @ Regiel Glenn Salac / Lunarevex
 
-Compared to RISACOM-1 that did everything, the job has now been divided between 3 components:
-1. RASM.c / RASM.h (Translator: takes in .r file/s and converts them into 12-bit words)
-    NOTE: RASM.c was mostly made by an LLM (similar to RISACOM-1, I don't like writing lexers and parsers)
-2. RISACOM.c (Hex output: Reads a .r file, calls RASM, and outputs a .hex file for Logisim)
-3. RISARUN.c (vCPU/Runner: Reads a .r file, calls RASM, and executes the instructions in a display via TIGR)
-
-ISA.h just holds the opcodes and memory addresses for RASM and RISARUN.
+This is a vCPU/Runner that reads .r file/s, calls RASM, and executes the instructions in a display via TIGR.
+Though it also outputs into a terminal if ran through one.
 */
 
 #define _POSIX_C_SOURCE 200809L // just in case someone compiles using -std=c11
