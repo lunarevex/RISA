@@ -456,6 +456,10 @@ static void statement(Asm *a, const Statement *s)
     if (s->count == 0 && !s->has_text) return;
     a->line = s->line;
     if (strcmp(s->tok[0], "TEXT") == 0) { text_data(a, s); return; }
+    if (strcmp(s->tok[0], "WORD") == 0) {
+        for (int i = 1; i < s->count; i++) emit(a, number(a, s->tok[i], -2048, 4095));
+        return;
+    }
     if (s->has_text) { error(a, "a string is only allowed after TEXT", NULL); return; }
     if (!basic(a, s) && !shortcut(a, s))
         error(a, "unknown instruction or wrong operands", s->tok[0]);

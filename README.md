@@ -6,6 +6,7 @@
 
 ## TABLE OF CONTENTS
 - [What is it?](#risa--what-is-it)
+- [No Jargon](#risa--without-the-jargon-mostly)
 - [Instruction Set Architecture](#risa--instruction-set-architecture)
   - [ISA](#--isa)
   - [OPCODE List](#--opcode-list)
@@ -13,17 +14,31 @@
 - [Memory Map](#risa--memory-map)
 - [Requirements + How to Use](#risa--requirements--how-to-use)
 - [R Programming Language](#r-programming-language)
-  - [Rules](#rules)
-  - [Documentation](#documentation)
+  - [Rules](#-rules)
+  - [Documentation](#-documentation)
+- [Audio Table](#audio-table)
+- [Controller Mapping](#controller-mapping)
 - [Screenshots](#screenshots)
   - [CPU](#cpu-logisim)
   - [ROS](#r-operating-system)
   - [R](#r-programming-language-1)
 
+
 ## RISA | What is it?
-This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains its own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFF9 onwards is unused), alongside a 4096-word address space (unified memory).
+This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a dedicated register for both the Program Counter and Stack Pointer. It also contains its own memory-mapped I/O (MMIO) at 0xFF0-0xFFF (though 0xFFE and 0xFFF are unused), alongside a 4096-word address space (unified memory). It also has a persistent permanent 128KB storage (disk.bin) that has auto-saving.
+
+## RISA | Without the jargon (mostly)
+It's a tiny little console / operating system (like Windows, though a simpler variant!) built from scratch (using a software called Logisim, so I manually wired every component from scratch!).
+> *It was built from the ground up - Yes, everything in here was built from the ground up.
+
+> *Actual retro hardware emulated - It runs on a 256x256 window (virtually, the actual screen is 64x64, tiny compared to your modern 1080p or 4K monitor!), it emulates a full 1 Megahertz (think of the modern processors having a larger Gigahertz, so this one is small!).
+
+> *Real graphics, audio, controller, AND software - It has its own bios and kernel (the thing that makes it run) along with its own programming language (R) just like Python. Alongside the ability to manipulate graphics, sound, and create your own custom software. Yes, YOU!
+
+> *Built for real silicon - The limitations that was set for this project (like its 1 Megahertz speed or the way its storage was created) was done so it could eventually be flashed onto a real FPGA chip (a real hardware rather than just software Logisim)!
 
 ## RISA | Instruction Set Architecture
+- RISARUN (the vCPU) runs at a strict 1MHz virtual clock (10,000 cycles per 10ms tick) to prepare for a possible FPGA project of porting this into a Tang Nano 9K. This makes the vCPU clock speed consistent across any host devices used (and also syncs up with the audio timing).
 - Reset: R0-R3 is 000, PC = F00 (ROM-exclusive address), SP = F00, and NOT HALT.
 - All offsets (6-bit for branches and 8-bit for JUMP and CALL) are signed from the next instruction
 - 6-bit immediates are signed only for ADD (unsigned for AND, OR, and LOAD HIGH)
@@ -65,9 +80,9 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 > NOTE: As of v2.04, DNDI and ENDI is not in the Logisim Circuit!
 
 ## RISA | Limitations
-> 1. RISARUN has only been tested on Linux (Fedora to be specific), and only works reliably on Linux due to the use of POSIX timers. I have NOT tested it for Windows nor MacOS.
+> 1. RISARUN has only been tested on Linux (Fedora to be specific). Not tested but it should work on macOS and Windows (with MinGW/MSYS2) with adjusted linker flags.
 > 2. Not necessarily a limitation, but currently rasm.c was written by an LLM. I am planning to rewrite it on my own, but as of now that means I don't 100% understand it.
-> 3. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFF7 yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
+> 3. The Logisim circuit is now OUTDATED at the moment as it doesn't contain 0xFF4-0xFFD yet. I currently have no plans on touching the circuit as I am focused on the vCPU/OS side.
 > 4. Not necessarily a limitation, but the hardware interrupt is hardcoded to be at 0x010 and fires every 50ms.
 > 5. [starting v2.04] You cannot use STORE in the kernel's memory address (0x000-0x3FF) unless ran from the BIOS (bios.r) or the kernel itself (kernel.r).
 
@@ -93,7 +108,12 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 | 0xFF6 | Random | Reads a random 12-bit number
 | 0xFF7 | Time | Write to start / Read to check ticks left, 1 tick is 10ms
 | 0xFF8 | Bank Select | Read returns the current bank being used / Write has 16 available banks each program can latch onto worth 2560 instructions
-| 0xFF9-0xFFF | Unused |
+| 0xFF9 | Audio | Write sets a square wave half-period (check AUDIOTABLE.md for more details)
+| 0xFFA | Gamepad/Controller | Read returns a 12-bit button bitmask (check the Controller mapping section), supports keyboard (fallback)
+| 0xFFB | Storage Sector | Reads/Writes into the selected sector
+| 0xFFC | Storage Offset | Reads/Writes into the selected offset
+| 0xFFD | Storage Data | Reads/Writes into disk.bin in [Sector][Offset], also auto increments by 1
+| 0xFFE-0xFFF | Unused |
 
 > **I've made this work but it is currently unused in the ROS files.
 
@@ -101,14 +121,15 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 ## RISA | Requirements + How to Use
 > NOTE: The old version that doesn't use a display is now deprecated. You may check out older versions if you're looking for it.
 
-### > Requirements:
+### > Requirements (Linux):
 > - gcc (or any C compiler)
 > - Logisim-evo (optional, only for the .circ and to test the output.hex).
 > - mesa-libGLU-devel 
 > - mesa-libGL-devel
 > - libX11-devel
+> - pulseaudio-libs-devel (alternative is ALSA: alsa-lib-devel)
 
-> (on Fedora: sudo dnf install gcc mesa-libGLU-devel mesa-libGL-devel libX11-devel)
+> (on Fedora: sudo dnf install gcc mesa-libGLU-devel mesa-libGL-devel libX11-devel pulseaudio-libs-devel)
 
 ### > How to use RISACOM
 > Build Risacom: gcc -Wall risacom.c rasm.c -o risacom
@@ -116,11 +137,15 @@ This ISA contains 12-bit words and instructions, 4 general registers (R0-R3), a 
 > Make .hex output/s (make sure the directory is the same as risacom's location): ./risacom ROS/bios.r ROS/kernel.r [additional .r files]
 
 ### > How to use RISARUN
-> Build Risarun: gcc -Wall rasm.c risarun.c tigr.c -o risarun -lGLU -lGL -lX11
+> Build Risarun: gcc -Wall rasm.c risarun.c tigr.c -o risarun -lGLU -lGL -lX11 -lpulse-simple -lpulse -lpthread
+
+> *(untested) Windows MinGW/MSYS/Clang Build Flags: -lopengl32 -lgdi32 -lole32
+
+> *(untested) MacOS Build Flags: -framework OpenGL -framework Cocoa -framework AudioToolbox
 
 > Run ROS (make sure the directory is the same as risarun's location): ./risarun ROS/bios.r ROS/kernel.r ROS/shell.r ROS/timer.r ROS/newyear.r
 
-> *NOTE: Only the kernel.r file is strictly required for ROS to work. Any other programs uses one of 16 slots in the bank. Adding shell.r, timer.r, and newyear.r means 3 slots are being used.
+> *NOTE: bios.r and kernel.r file are STRICTLY REQUIRED for ROS to work. Any other programs uses one of 16 slots in the bank. Adding shell.r, timer.r, and newyear.r means 3 slots are being used.
 
 # R Programming Language
 ## Rules
@@ -152,17 +177,16 @@ NEGT Rd. |		[Rd = -Rd]
 PRNT Rd. |		[Prints Rd as a character]
 MARK name. |	[Names a label, not an instruction]
 TEXT "[text]" | [Creates a text/string]
+WORD [val1] [val2]  ...        | [Raw 12-bit words into memory, though highly limited and only safe when using 5 or fewer values per WORD]
 
 ### Language-specific (If statement and conditional loops):
-
 | Command | Description |
 |:---:|:---:|
 DOIF condition Rd. ... ENDN. |   	[Runs if true. condition = YEQL, NEQL, LESS, GRET]
-LOOP. ... ENZO Rd. |        	[Repeat while Rd == 0]
+LOOP. ... ENZO Rd. |        [Repeat while Rd == 0]
 LOOP. ... ENNZ Rd.  |      	[Repeat while Rd != 0]
 LOOP. ... ENNG Rd.   |     	[Repeat while Rd > 0]
 LOOP. ... ENNL Rd.    |    	[Repeat while Rd < 0]
-
 
 ### Core/System Operations:
 | Command | Description |
@@ -210,6 +234,27 @@ RETN. | 			[Returns from a call stack address]
 |:---:|:---:|
 PUSH Rs. |	[Lowers the stack (SP - 1) / SP = SP - 1 then memory[SP] = Rs]
 POPO Rd. | 	[Increases the stack (SP + 1) / Rd = memory[SP] then SP = SP + 1]
+
+# Audio Table
+> Check out AUDIOTABLE.md
+
+# Controller Mapping
+|Bit Mask|Controller Key| Keyboard Key|
+|:---:|:---:|:---|
+|0x001|DPAD UP|W / Arrow Key Up
+|0x002|DPAD DOWN|S / Arrow Key Down
+|0x004|DPAD LEFT|A / Arrow Key Left
+|0x008|DPAD RIGHT|D / Arrow Key Right
+|0x010|South (A / Cross)| Z / J
+|0x020|East (B / Circle)| X / K
+|0x040|West (X / Square)| C / U
+|0x080|North (Y / Triangle)| V / I
+|0x100|Left Shoulder (L1/LB) | Q
+|0x200|Right Shoulder (R1/RB) | E
+|0x400|Start| Enter
+|0x800|Select| Tab / Shift
+
+> This probably won't change in the long run
 
 # Screenshots
 ## CPU (Logisim)
